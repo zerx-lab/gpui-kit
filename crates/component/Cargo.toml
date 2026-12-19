@@ -219,7 +219,7 @@ core-text = "=21.0.0"
 # Native menu (NativeMenu) — drives AppKit NSMenu via objc2.
 raw-window-handle = { workspace = true }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = [
+objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSMenu",
     "NSMenuItem",
     "NSView",
