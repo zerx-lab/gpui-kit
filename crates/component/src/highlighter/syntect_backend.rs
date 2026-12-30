@@ -52,7 +52,7 @@ const EDIT_PARSE_BUDGET: Duration = Duration::from_millis(4);
 const FIRST_PARSE_BUDGET: Duration = Duration::from_millis(24);
 /// How long the rest is parsed at a time. A browser page does it on its own
 /// thread, which has to draw and take input in between.
-const PARSE_SLICE: Duration = Duration::from_millis(16);
+const PARSE_SLICE: Duration = Duration::from_millis(4);
 /// For a parse that goes on wherever there is something to parse.
 const WHOLE_TEXT: Range<usize> = 0..usize::MAX;
 
@@ -699,28 +699,14 @@ impl SyntectInputHighlighter {
         let awaited = self.awaited.clone();
         self.parse_task = Some(cx.spawn_in(window, async move |entity, cx| {
             loop {
-                let complete = if cfg!(target_family = "wasm") {
-                    // Without threads the background is this same thread, only
-                    // two turns of the event loop away instead of one.
-                    yield_now().await;
-                    let started = Instant::now();
-                    document
-                        .borrow_mut()
-                        .parse(WHOLE_TEXT, || started.elapsed() >= PARSE_SLICE)
-                } else {
-                    let mut slice = document.borrow().clone();
-                    let (slice, complete) = cx
-                        .background_executor()
-                        .spawn(async move {
-                            let started = Instant::now();
-                            let complete =
-                                slice.parse(WHOLE_TEXT, || started.elapsed() >= PARSE_SLICE);
-                            (slice, complete)
-                        })
-                        .await;
-                    *document.borrow_mut() = slice;
-                    complete
-                };
+                // On this thread, in short slices: another crate in the build
+                // (nsh-base) may turn on syntect's `regex-onig`, whose parser
+                // state holds raw pointers and is not `Send`.
+                yield_now().await;
+                let started = Instant::now();
+                let complete = document
+                    .borrow_mut()
+                    .parse(WHOLE_TEXT, || started.elapsed() >= PARSE_SLICE);
                 // A redraw asks for the highlights again, and sets this again
                 // while they may still change.
                 if awaited.take() && entity.update(cx, |_, cx| cx.notify()).is_err() {
